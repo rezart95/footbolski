@@ -30,84 +30,24 @@ os.environ.setdefault("MINIO_ACCESS_KEY", _env.get("MINIO_ACCESS_KEY", "x"))
 os.environ.setdefault("MINIO_SECRET_KEY", _env.get("MINIO_SECRET_KEY", "x"))
 
 # ---------------------------------------------------------------------------
-# Player payload — exact data pulled from DB (May 27 event, 12 confirmed)
-# Players WITHOUT a card get skill_rating=5 and notes="guest — no profile set"
-# Players WITH a card get full stats
+# Sample payload: fictional players in the shape the API sends to the agent.
+# Players without a card get skill_rating=5 and notes="guest — no profile set".
 # ---------------------------------------------------------------------------
 PLAYERS = [
-    # --- 9 players with full cards (verified from DB, May 27 event) ---
-    {
-        "name": "Rezi",
-        "skill_rating": 5, "primary_position": "DEF", "preferred_role": "Defensive/midfield",
-        "age": 31, "height_cm": 187, "build": "[removed]",
-        "speed": 3, "technique": 5, "defending": 5, "shooting": 5, "aerial": 5, "stamina": 3, "work_rate": 3,
-        "notes": "[removed]",
-        "_composite_score": 4.2,
-    },
-    {
-        "name": "Flori",
-        "skill_rating": 7, "primary_position": "MID", "preferred_role": "Midfield/attack",
-        "age": 27, "height_cm": 168, "build": "[removed]",
-        "speed": 7, "technique": 7, "defending": 5, "shooting": 6, "aerial": 3, "stamina": 7, "work_rate": 8,
-        "notes": "[removed]",
-        "_composite_score": 6.3,
-    },
-    {
-        "name": "Marcin",  # registered as "Jan Kowalski" — now linked
-        "skill_rating": 6, "primary_position": "MID",
-        "speed": 7, "technique": 5, "defending": 5, "shooting": 1, "aerial": 7, "stamina": 6, "work_rate": 9,
-        "_composite_score": 5.7,
-    },
-    {
-        "name": "Artur",
-        "skill_rating": 5, "primary_position": "MID",
-        "speed": 4, "technique": 6, "defending": 7, "shooting": 6, "aerial": 7, "stamina": 4, "work_rate": 5,
-        "_composite_score": 5.35,
-    },
-    {
-        "name": "Miguel",  # registered as "Miguel Consuegra Aranda" — now linked
-        "skill_rating": 5, "primary_position": "DEF",
-        "speed": 4, "technique": 5, "defending": 7, "shooting": 6, "aerial": 5, "stamina": 4, "work_rate": 7,
-        "_composite_score": 5.3,
-    },
-    {
-        "name": "Mauricio O\u00f1oro",
-        "skill_rating": 5, "primary_position": "MID", "preferred_role": "Right Midfield",
-        "age": 29, "height_cm": 172, "build": "[removed]",
-        "speed": 3, "technique": 2, "defending": 5, "shooting": 5, "aerial": 1, "stamina": 8, "work_rate": 6,
-        "_composite_score": 4.3,
-    },
-    {
-        "name": "Jetmiri",
-        "skill_rating": 10, "primary_position": "ATT", "preferred_role": "Attacking \u2013 best player in the group",
-        "age": 24, "height_cm": 180, "build": "[removed]",
-        "speed": 10, "technique": 10, "defending": 10, "shooting": 10, "aerial": 10, "stamina": 10, "work_rate": 10,
-        "notes": "[removed]",
-        "_composite_score": 10.0,
-    },
-    {
-        "name": "Alex",  # card was "Aleks", renamed to "Alex" — now linked
-        "skill_rating": 6, "primary_position": "DEF",
-        "speed": 5, "technique": 4, "defending": 7, "shooting": 5, "aerial": 7, "stamina": 7, "work_rate": 6,
-        "_composite_score": 5.75,
-    },
-    {
-        "name": "Bledi",
-        "skill_rating": 5, "primary_position": "DEF", "preferred_role": "Left Back",
-        "age": 38, "height_cm": 170, "build": "[removed]",
-        "speed": 5, "technique": 4, "defending": 8, "shooting": 4, "aerial": 5, "stamina": 6, "work_rate": 8,
-        "_composite_score": 5.5,
-    },
+    # --- 9 players with full cards ---
+    {"name": "Tomasz Keeper", "skill_rating": 7, "primary_position": "GK", "preferred_role": "Goalkeeper", "age": 34, "height_cm": 188, "build": "[removed]", "speed": 4, "technique": 5, "passing": 6, "defending": 6, "shooting": 3, "aerial": 8, "stamina": 6, "work_rate": 7, "notes": "[removed]", "_composite_score": 5.62},
+    {"name": "Marco Bianchi", "skill_rating": 7, "primary_position": "DEF", "preferred_role": "Centre-back", "age": 29, "height_cm": 183, "build": "[removed]", "speed": 6, "technique": 5, "passing": 6, "defending": 8, "shooting": 4, "aerial": 8, "stamina": 7, "work_rate": 8, "notes": "[removed]", "_composite_score": 6.5},
+    {"name": "Jonas Lind", "skill_rating": 6, "primary_position": "DEF", "preferred_role": "Full-back", "age": 31, "height_cm": 180, "build": "[removed]", "speed": 7, "technique": 5, "passing": 5, "defending": 7, "shooting": 4, "aerial": 6, "stamina": 8, "work_rate": 8, "notes": "[removed]", "_composite_score": 6.25},
+    {"name": "Kofi Mensah", "skill_rating": 6, "primary_position": "DEF", "preferred_role": "Defensive", "age": 27, "height_cm": 178, "build": "[removed]", "speed": 8, "technique": 5, "passing": 5, "defending": 7, "shooting": 4, "aerial": 5, "stamina": 8, "work_rate": 7, "notes": "[removed]", "_composite_score": 6.12},
+    {"name": "Pedro Alves", "skill_rating": 5, "primary_position": "DEF", "preferred_role": "Defensive", "age": 38, "height_cm": 176, "build": "[removed]", "speed": 4, "technique": 5, "passing": 6, "defending": 7, "shooting": 5, "aerial": 6, "stamina": 5, "work_rate": 8, "notes": "[removed]", "_composite_score": 5.75},
+    {"name": "Ivan Petrov", "skill_rating": 6, "primary_position": "DEF", "preferred_role": "Centre-back", "age": 33, "height_cm": 185, "build": "[removed]", "speed": 5, "technique": 4, "passing": 5, "defending": 7, "shooting": 5, "aerial": 7, "stamina": 6, "work_rate": 7, "notes": "[removed]", "_composite_score": 5.75},
+    {"name": "Lukas Weber", "skill_rating": 8, "primary_position": "MID", "preferred_role": "Box-to-box", "age": 28, "height_cm": 177, "build": "[removed]", "speed": 7, "technique": 8, "passing": 8, "defending": 6, "shooting": 7, "aerial": 5, "stamina": 8, "work_rate": 9, "notes": "[removed]", "_composite_score": 7.25},
+    {"name": "Samir Haddad", "skill_rating": 7, "primary_position": "MID", "preferred_role": "Playmaker", "age": 25, "height_cm": 174, "build": "[removed]", "speed": 6, "technique": 8, "passing": 9, "defending": 4, "shooting": 6, "aerial": 4, "stamina": 7, "work_rate": 6, "notes": "[removed]", "_composite_score": 6.25},
+    {"name": "Dan Novak", "skill_rating": 6, "primary_position": "MID", "preferred_role": "Central", "age": 30, "height_cm": 179, "build": "[removed]", "speed": 5, "technique": 6, "passing": 7, "defending": 5, "shooting": 6, "aerial": 5, "stamina": 6, "work_rate": 7, "notes": "[removed]", "_composite_score": 5.88},
     # --- 3 players with no card (AI gets name + skill 5 default) ---
-    {"name": "Enes",
-     "skill_rating": 7, "primary_position": "DEF",
-     "speed": 8, "technique": 6, "defending": 9, "shooting": 6, "aerial": 5, "stamina": 8, "work_rate": 9,
-     "_composite_score": 7.25},
-    {"name": "Guilherme Lisboa",
-     "skill_rating": 8, "primary_position": "ATT",
-     "speed": 8, "technique": 8, "defending": 6, "shooting": 7, "aerial": 7, "stamina": 6, "work_rate": 5,
-     "_composite_score": 7.15},
-    {"name": "Wojtek", "skill_rating": 5, "notes": "[removed]", "_composite_score": 5.0},
+    {"name": "Guest One", "skill_rating": 5, "notes": "[removed]", "_composite_score": 5.0},
+    {"name": "Guest Two", "skill_rating": 5, "notes": "[removed]", "_composite_score": 5.0},
+    {"name": "Guest Three", "skill_rating": 5, "notes": "[removed]", "_composite_score": 5.0},
 ]
 
 
