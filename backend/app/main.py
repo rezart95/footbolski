@@ -23,7 +23,16 @@ async def lifespan(app: FastAPI):
 
 
 settings = get_settings()
-app = FastAPI(title="Pitchup API", lifespan=lifespan)
+# The interactive docs and schema are a map of every endpoint; keep them for
+# local development only.
+_docs_enabled = settings.environment != "production"
+app = FastAPI(
+    title="Pitchup API",
+    lifespan=lifespan,
+    docs_url="/docs" if _docs_enabled else None,
+    redoc_url="/redoc" if _docs_enabled else None,
+    openapi_url="/openapi.json" if _docs_enabled else None,
+)
 
 app.add_middleware(
     CORSMiddleware,

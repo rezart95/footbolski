@@ -18,4 +18,9 @@ ENV PATH="/app/.venv/bin:$PATH"
 
 COPY . .
 
+# Run as an unprivileged user, so a compromise of the app is not root in the
+# container.
+RUN useradd --system --uid 10001 --no-create-home app && chown -R app /app
+USER app
+
 CMD ["sh", "-c", "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"]
