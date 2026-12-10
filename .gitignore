@@ -12,6 +12,8 @@ __pycache__/
 auth-prompt.md
 # Local MCP config (contains secrets) — use .mcp.json.example as template
 .mcp.json
+# Local infrastructure notes for Claude Code (LAN IPs, Coolify IDs, Cloudflare account)
+CLAUDE.local.md
 .gstack/
 .claude/
 player_notes.json

@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Footbolski is a mobile-first PWA for a private recreational football group (~20 people). It handles event scheduling, player registration with waitlist, payment tracking, AI-powered team splitting (Claude API), drag-and-drop formation editing, and push/SMS reminders. No authentication — identity is a name stored in localStorage.
+Footbolski is a mobile-first PWA for a private recreational football group (~20 people). It handles event scheduling, player registration with waitlist, payment tracking, AI-powered team splitting (Claude API), drag-and-drop formation editing, and push/SMS reminders. No user accounts: identity is a name stored in localStorage, with secrets guarding admin and organiser actions (see Key Patterns).
 
 Deployed on a self-hosted homeserver (a laptop) via Coolify. All infrastructure is Coolify-managed — no local database or services run on the development machine.
 
@@ -83,7 +83,12 @@ This project has no test suite. There are no test files or test directories.
 
 ## Key Patterns
 
-- **No auth**: Identity is `session_name` in localStorage. Creator permissions (cancel event, split teams) are validated server-side by matching `session_name` against `event.created_by_name` (case-insensitive)
+- **No accounts, but secrets where it matters**: Identity is `session_name` in localStorage, so a name proves nothing. Anything that must not be callable by whoever types the right name is guarded by a secret (all in `dependencies.py`, all fail closed):
+  - **Admin key** (`ADMIN_ACCESS_KEY`, header `X-Admin-Key`): phone numbers, scouting notes, card edits/deletion, creating someone else's card. Admins enter it once per device on `/admin` (`AdminUnlock`); it's kept in localStorage and sent by the axios interceptor. The admin/editor names in `player_service` only separate roles among key holders.
+  - **Organiser token** (header `X-Event-Token`): returned once by `POST /events` (only its SHA-256 is stored, `events.creator_token_hash`) and kept by the creating browser (`session.store` `eventTokens`). Cancel, delete, set cost, split teams, move players, rate guests and remind need it or the admin key (`event_service.assert_organiser`). Events created before tokens (`organiser_locked: false`) fall back to the organiser-name check.
+  - **Internal secret** (`INTERNAL_API_SECRET`, header `X-Internal-Secret`): the scheduler tick and the operator `/admin` router.
+- **Public player data**: `GET /players` returns `PlayerRead`, which has no phone number and no scouting notes; those are only in `PlayerContactDetail` behind the admin key
+- **Uploads**: `POST /uploads/player-photo` is public, so the file type comes from magic bytes (JPEG/PNG/WebP only, max 10 MB), never from the client's filename or content type
 - **Optimistic updates**: Payment toggles and registration use TanStack Query mutations with optimistic UI
 - **Waitlist auto-promotion**: When a confirmed player leaves, the first waitlisted player is promoted automatically (server-side in `registration_service.py`)
 - **Event lifecycle**: Events are `upcoming` → `completed` (auto-transition 90 min after kickoff) or `cancelled` (manual by creator)
@@ -95,49 +100,10 @@ This project has no test suite. There are no test files or test directories.
 
 Frontend uses `VITE_API_BASE_URL` (set in `.env.local`, not committed).
 
-Backend reads all config from `backend/.env`. Key variables: `DATABASE_URL`, `CLAUDE_API_KEY`, `VAPID_PUBLIC_KEY`/`VAPID_PRIVATE_KEY`, `TWILIO_*`, `MINIO_*`, `CORS_ORIGINS`, and **`APP_PUBLIC_URL`** (must be `https://footbolski.org` in prod — it's the base URL embedded in push-notification click links; if unset it defaults to `http://localhost:5174`, which breaks notification taps on phones). Full list in `backend/app/core/config.py`.
+Backend reads all config from `backend/.env`. Key variables: `DATABASE_URL`, `CLAUDE_API_KEY`, `VAPID_PUBLIC_KEY`/`VAPID_PRIVATE_KEY`, `TWILIO_*`, `MINIO_*` (a bucket-scoped MinIO user, never root), `CORS_ORIGINS`, `ADMIN_ACCESS_KEY`, `INTERNAL_API_SECRET`, `ENVIRONMENT` (`production` disables `/docs` and `/openapi.json`), and **`APP_PUBLIC_URL`** (must be `https://footbolski.org` in prod — it's the base URL embedded in push-notification click links; if unset it defaults to `http://localhost:5174`, which breaks notification taps on phones). Full list in `backend/app/core/config.py`.
 
 ## Deployment
 
-All infrastructure is on a single homeserver managed by Coolify. Deployments happen via git push — Coolify builds and deploys automatically.
+Both apps (`frontend/`, `backend/`) deploy from `main` on a self-hosted Coolify instance with the **Dockerfile** build pack: pushing to `main` deploys. The backend `Dockerfile` `CMD` runs `alembic upgrade head && uvicorn app.main:app ...`, so migrations apply automatically on every deploy (and only then: never point local alembic at prod). The frontend `Dockerfile` builds with `node:22-alpine` and serves the static `dist/` via `nginx:1.27-alpine`. Public traffic reaches the homeserver through Cloudflare, which terminates HTTPS. Photos live in MinIO; the public media hostname serves downloads only.
 
-Claude Code MCP servers live in `.mcp.json`, which is **gitignored** because it holds inline credentials — recreate it locally with two servers: **`coolify`** (`npx -y @masonator/coolify-mcp`, env `COOLIFY_ACCESS_TOKEN` + `COOLIFY_BASE_URL=http://192.168.0.107:8000`) for managing Coolify resources, and **`postgres`** (`uvx postgres-mcp --access-mode=restricted`, env `DATABASE_URI`) for read-only DB queries. The Coolify dashboard/API is at `http://192.168.0.107:8000` (LAN), API version 4.0.0.
-
-| Coolify Resource | Type | URL |
-|---|---|---|
-| footbolski-frontend | Application | https://footbolski.org |
-| footbolski-backend | Application | https://api.footbolski.org |
-| footbolski-db | Database (PostgreSQL) | internal — LAN `192.168.0.107:5434` |
-| minio | Service | internal |
-
-Both apps deploy with the **Dockerfile** build pack in Coolify. The backend `Dockerfile` `CMD` runs `alembic upgrade head && uvicorn app.main:app ...`, so migrations apply automatically on every deploy. The frontend `Dockerfile` builds with `node:22-alpine` and serves the static `dist/` via `nginx:1.27-alpine`. New migration files are created locally with `uv run alembic revision --autogenerate -m "description"` but only executed on the server.
-
-### Coolify resource inventory
-
-Coolify dashboard/API: `http://192.168.0.107:8000` (LAN), API v4.0.0. Project **footbolski** (`otpjeslrepqu1azo01d15hm2`), environment `production`, single server `localhost`.
-
-| Resource | Type | UUID | Build / Image | Domain / Port |
-|---|---|---|---|---|
-| footbolski-frontend | Application | `t135e3cwk6ozxx15wozurjmu` | Dockerfile, base `/frontend` | https://footbolski.org (exposes 80) |
-| footbolski-backend | Application | `zw4cv55rnh7joo6vslyz4u5j` | Dockerfile, base `/backend` | https://api.footbolski.org (exposes 8000) |
-| footbolski-db | PostgreSQL | `wokwbwuckpd8y24zu7p4vaik` | `postgres:18-alpine` | internal, not public (user/db `footbolski`) |
-| minio | Service (shared) | `n6t8tzw9hhf2m31pf15hgxxb` | — | internal |
-
-Both apps track `rezart95/footbolski` @ `main`. `minio` is shared across projects on the server (`restok`, `fashion-analytics` also live there).
-
-### Cloudflare / DNS
-
-The `footbolski.org` domain is managed on Cloudflare (Free plan). Public traffic is **proxied** (orange-cloud) through Cloudflare's edge, which terminates HTTPS and fronts the homeserver — this is why the app is on HTTPS even though Coolify serves the origin over LAN HTTP.
-
-| Field | Value |
-|---|---|
-| Zone | `footbolski.org` |
-| Zone ID | `f1efbb9ba3bbe30e2bf739115a26a77d` |
-| Account | Rezart392@gmail.com's Account |
-| Account ID | `0407a6d1691ae97ae49fe6da1327c174` |
-| Status / Plan | active / Free Website |
-| Nameservers | `coraline.ns.cloudflare.com`, `matias.ns.cloudflare.com` |
-| Proxied hostnames | `footbolski.org`, `api.footbolski.org` (resolve to Cloudflare IPs `188.114.96.11` / `188.114.97.11`) |
-| `www` | no record |
-
-The origin is almost certainly reached via a **Cloudflare Tunnel** (proxied hostnames + a homeserver behind NAT), but the tunnel ID/name and the underlying DNS records could not be read: the Composio Cloudflare connection's `LIST_DNS_RECORDS`/`LIST_ACCOUNTS` calls fail with auth errors (code 9106 / "Invalid format for X-Auth-Key header") while `LIST_ZONES` succeeds. To read DNS/tunnel details, reconnect Cloudflare in Composio using an **API Token** (Bearer auth) with `Zone.DNS:Read` (and `Account > Cloudflare Tunnel:Read` for tunnels), not a legacy Global API Key.
+Infrastructure specifics (Coolify resource IDs, LAN addresses, Cloudflare account, MCP setup) are deliberately **not** in this public file. They live in the gitignored `CLAUDE.local.md`, which Claude Code loads automatically when present.
