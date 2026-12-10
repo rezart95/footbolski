@@ -1,27 +1,32 @@
 import { useEffect, useState } from "react";
 import { Plus } from "lucide-react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { PlayerEditModal } from "../components/features/players/PlayerEditModal";
 import { PlayerGrid } from "../components/features/players/PlayerGrid";
 import { Button } from "../components/ui/Button";
 import { EmptyState } from "../components/ui/EmptyState";
+import { Notice } from "../components/ui/Notice";
 import { PageHeader } from "../components/ui/PageHeader";
 import { PlayerGridSkeleton } from "../components/ui/Skeleton";
 import { usePlayerActions, usePlayers } from "../hooks/usePlayers";
 import { useSession } from "../hooks/useSession";
+import { errorMessage } from "../lib/errors";
 import { isEditorSession } from "../lib/roles";
 import type { Player, PlayerPayload } from "../types/player.types";
 
 export function PlayersPage() {
   const { data: players = [], isLoading } = usePlayers();
-  const { sessionName } = useSession();
+  const { sessionName, adminKey } = useSession();
   const actions = usePlayerActions();
   const [searchParams, setSearchParams] = useSearchParams();
   const [selected, setSelected] = useState<Player | null>(null);
   const [editing, setEditing] = useState(false);
   const [initialName, setInitialName] = useState("");
   const myCard = players.find((player) => player.name.toLowerCase() === sessionName.toLowerCase());
-  const isEditor = isEditorSession(sessionName);
+  // Editing cards also needs this device to be unlocked with the admin key;
+  // the server enforces it, this only decides what to show.
+  const isRatingKeeper = isEditorSession(sessionName);
+  const isEditor = isRatingKeeper && Boolean(adminKey);
   // A new member with no card can create their own so they can enrol in events.
   // After saving it's editor-only (backend), so they set their values once.
   const canSelfCreate = Boolean(sessionName) && !isLoading && !myCard;
@@ -80,6 +85,22 @@ export function PlayersPage() {
         </section>
       ) : !isEditor && myCard ? (
         <p className="text-[15px] text-fg/75">Cards are kept by the squad&rsquo;s rating keeper. Tap one to see it in full.</p>
+      ) : null}
+
+      {isRatingKeeper && !adminKey ? (
+        <Notice tone="info">
+          To edit cards on this phone, unlock it on the{" "}
+          <Link className="font-bold underline" to="/admin">
+            Admin page
+          </Link>{" "}
+          first.
+        </Notice>
+      ) : null}
+      {actions.update.isError ? (
+        <Notice tone="error">{errorMessage(actions.update.error, "Could not save this card.")}</Notice>
+      ) : null}
+      {actions.create.isError ? (
+        <Notice tone="error">{errorMessage(actions.create.error, "Could not create this card.")}</Notice>
       ) : null}
 
       {isLoading ? <PlayerGridSkeleton /> : null}

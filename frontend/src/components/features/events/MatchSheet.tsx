@@ -46,7 +46,7 @@ interface Strip {
  * rather than boxed into cards. Used by Home (next match) and /events/:id. */
 export function MatchSheet({ event }: { event: EventSummary }) {
   const navigate = useNavigate();
-  const { sessionName } = useSession();
+  const { sessionName, adminKey, eventTokens } = useSession();
   const { data: registrations = [], isSuccess: registrationsLoaded } = useRegistrations(event.id);
   const { data: teams } = useTeams(event.id);
   const { data: players = [] } = usePlayers();
@@ -70,7 +70,12 @@ export function MatchSheet({ event }: { event: EventSummary }) {
   const paidCount = confirmed.filter((r) => r.has_paid).length;
 
   const creatorName = event.created_by_name.toLowerCase();
-  const isCreator = me === creatorName || me === creatorName.split(" ")[0];
+  const namedOrganiser = me === creatorName || me === creatorName.split(" ")[0];
+  // Newer matches only accept organiser actions from the device that created
+  // them (it holds the token), or from an unlocked admin device.
+  const hasOrganiserProof = !event.organiser_locked || Boolean(eventTokens[event.id]) || Boolean(adminKey);
+  const isCreator = namedOrganiser && hasOrganiserProof;
+  const organiserElsewhere = namedOrganiser && !hasOrganiserProof;
   const isUpcoming = event.status === "upcoming";
   const isCompleted = event.status === "completed";
   const isCancelled = event.status === "cancelled";
@@ -206,6 +211,11 @@ export function MatchSheet({ event }: { event: EventSummary }) {
       </section>
       {actions.join.isError ? <Notice tone="error">{errorMessage(actions.join.error, "Could not join this match.")}</Notice> : null}
       {actions.leave.isError ? <Notice tone="error">{errorMessage(actions.leave.error, "Could not leave this match.")}</Notice> : null}
+      {organiserElsewhere ? (
+        <Notice tone="info">
+          You set this match up on another phone. Organiser tools only work there, or ask a squad admin to step in.
+        </Notice>
+      ) : null}
 
       {/* The list. */}
       <section aria-labelledby={`list-${event.id}`}>
@@ -340,7 +350,7 @@ export function MatchSheet({ event }: { event: EventSummary }) {
             <div className="mt-5 grid grid-cols-[minmax(0,1fr)] gap-5">
               <TeamDisplay
                 editable={isCreator}
-                onUpdateFormation={(payload) => teamActions.formation.mutate(payload)}
+                onUpdateFormation={(payload) => teamActions.formation.mutate({ ...payload, created_by_name: sessionName })}
                 playersPerSide={event.venue.players_per_side}
                 teams={teams}
               />

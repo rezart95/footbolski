@@ -2,7 +2,7 @@ import uuid
 
 from fastapi import APIRouter, Response, status
 
-from app.dependencies import SessionDep
+from app.dependencies import OrganiserDep, SessionDep
 from app.models.reminder import ReminderChannel
 from app.schemas.registration import GuestProfileUpdate, PaymentUpdate, RegistrationCreate, RegistrationLeave, RegistrationRead
 from app.schemas.reminder import ReminderRequest, ReminderResult
@@ -48,9 +48,12 @@ async def update_guest_profile(
     registration_id: uuid.UUID,
     payload: GuestProfileUpdate,
     session: SessionDep,
+    creds: OrganiserDep,
 ):
     """Set or update the attribute profile for a guest player (no linked player profile)."""
-    return await registration_service.update_guest_profile(session, event_id, registration_id, payload.guest_profile)
+    return await registration_service.update_guest_profile(
+        session, event_id, registration_id, payload.guest_profile, payload.created_by_name, creds
+    )
 
 
 @router.post("/{registration_id}/remind", response_model=ReminderResult)
@@ -59,6 +62,7 @@ async def remind(
     registration_id: uuid.UUID,
     payload: ReminderRequest,
     session: SessionDep,
+    creds: OrganiserDep,
 ):
     return await reminder_service.send_reminder(
         session,
@@ -66,5 +70,6 @@ async def remind(
         registration_id=registration_id,
         channel=ReminderChannel(payload.channel),
         created_by_name=payload.created_by_name,
+        creds=creds,
     )
 

@@ -22,4 +22,6 @@ export interface FormationPayload {
   team_id: string;
   formation: string;
   players: Array<{ id: string; pitch_x: number; pitch_y: number }>;
+  /** Only consulted by the server for matches created before organiser tokens. */
+  created_by_name?: string;
 }

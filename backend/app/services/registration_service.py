@@ -6,7 +6,8 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import EventStatus, ListStatus, Player, Registration
-from app.services import promotion_notice
+from app.dependencies import OrganiserCredentials
+from app.services import event_service, promotion_notice
 from app.services.event_service import get_event
 
 
@@ -122,10 +123,17 @@ async def update_guest_profile(
     event_id: uuid.UUID,
     registration_id: uuid.UUID,
     guest_profile,  # GuestProfile | None — avoid circular import; validated upstream
+    creator_name: str,
+    creds: OrganiserCredentials,
 ) -> Registration:
+    """Rate a guest for the team split. Organiser-only: the profile feeds the
+    split the organiser runs."""
     registration = await session.get(Registration, registration_id)
     if not registration or registration.event_id != event_id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Registration not found")
+    event_service.assert_organiser(
+        await event_service.get_event(session, event_id), creator_name, creds, "rate guests"
+    )
     if registration.player_id is not None:
         raise HTTPException(
             status.HTTP_409_CONFLICT,

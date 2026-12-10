@@ -1,0 +1,20 @@
+# Secret scanning config for gitleaks (https://github.com/gitleaks/gitleaks).
+# Runs in CI on every push and pull request (.github/workflows/secret-scan.yml).
+# Locally: `docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:latest git /repo`
+
+title = "footbolski"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Documented placeholders and the throwaway local-dev credentials"
+regexTarget = "line"
+regexes = [
+  '''sk-ant-\.\.\.''',
+  '''minioadmin''',
+  '''POSTGRES_PASSWORD: footbolski''',
+  '''PGPASSWORD=footbolski''',
+  '''localPassword = "footbolski"''',
+  '''API_CACHE = "''',
+]

@@ -7,6 +7,8 @@ import type { Player } from "../../../types/player.types";
 
 interface AdminPlayerRowProps {
   player: Player;
+  /** undefined while the contact-detail query is still loading. */
+  notes: string | null | undefined;
   savingNotes: boolean;
   onSaveNotes: (notes: string | null) => void;
   /** undefined while the contact-detail query is still loading. */
@@ -24,6 +26,7 @@ interface AdminPlayerRowProps {
  * is on file and genuinely empty only when one isn't. */
 export function AdminPlayerRow({
   player,
+  notes: storedNotes,
   savingNotes,
   onSaveNotes,
   phoneNumber,
@@ -31,7 +34,7 @@ export function AdminPlayerRow({
   onSavePhone,
   onDelete
 }: AdminPlayerRowProps) {
-  const stored = player.notes ?? "";
+  const stored = storedNotes ?? "";
   const [notes, setNotes] = useState(stored);
   const storedPhone = phoneNumber ?? "";
   const [phone, setPhone] = useState(storedPhone);

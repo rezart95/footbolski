@@ -6,6 +6,9 @@ export function useSession() {
   const setSessionName = useSessionStore((state) => state.setSessionName);
   const hasJoinedWhatsapp = useSessionStore((state) => state.hasJoinedWhatsapp);
   const setHasJoinedWhatsapp = useSessionStore((state) => state.setHasJoinedWhatsapp);
+  const adminKey = useSessionStore((state) => state.adminKey);
+  const setAdminKey = useSessionStore((state) => state.setAdminKey);
+  const eventTokens = useSessionStore((state) => state.eventTokens);
 
   return useMemo(
     () => ({
@@ -13,8 +16,11 @@ export function useSession() {
       setSessionName,
       isSessionSet: sessionName.trim().length > 0,
       hasJoinedWhatsapp,
-      setHasJoinedWhatsapp
+      setHasJoinedWhatsapp,
+      adminKey,
+      setAdminKey,
+      eventTokens
     }),
-    [sessionName, setSessionName, hasJoinedWhatsapp, setHasJoinedWhatsapp]
+    [sessionName, setSessionName, hasJoinedWhatsapp, setHasJoinedWhatsapp, adminKey, setAdminKey, eventTokens]
   );
 }

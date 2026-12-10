@@ -18,15 +18,16 @@ export interface Player {
   passing?: number | null;
   stamina?: number | null;
   work_rate?: number | null;
-  notes?: string | null;
 }
 
-/** Admin-portal view of a player's phone number — carries the actual digits,
- * unlike every other player-facing response. See `players.service.ts`. */
+/** Admin-portal view of a player's private data: phone digits and scouting
+ * notes. Only returned to a device unlocked with the admin key. */
 export interface PlayerContactDetail {
   id: string;
   name: string;
   phone_number: string | null;
+  tier: string;
+  notes: string | null;
 }
 
 export interface PlayerPayload {
