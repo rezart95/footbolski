@@ -20,6 +20,7 @@ class StorageClient:
     def __init__(self) -> None:
         self.settings = get_settings()
         self._client = None
+        self._bucket_ready = False
 
     async def client(self):
         if self._client is None:
@@ -34,6 +35,9 @@ class StorageClient:
         return self._client
 
     async def ensure_bucket(self) -> None:
+        """Create the bucket and its public-read policy once per process."""
+        if self._bucket_ready:
+            return
         client = await self.client()
         bucket = self.settings.minio_bucket
         exists = await client.bucket_exists(bucket)
@@ -41,6 +45,7 @@ class StorageClient:
             await client.make_bucket(bucket)
         policy = _PUBLIC_READ_POLICY_TEMPLATE.replace("{bucket}", bucket)
         await client.set_bucket_policy(bucket, policy)
+        self._bucket_ready = True
 
     async def put_bytes(self, path: str, data: bytes, content_type: str) -> str:
         await self.ensure_bucket()
