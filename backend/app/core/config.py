@@ -80,6 +80,14 @@ class Settings(BaseSettings):
     # falling open.
     internal_api_secret: str | None = None
 
+    # Shared key the squad admins type into the admin portal once per device.
+    # Sent as `X-Admin-Key`, it gates everything that reads or changes another
+    # player's data (phone numbers, scouting notes, card edits and deletion) and
+    # lets an admin act as organiser of any match. The admin names in
+    # player_service only separate roles among key holders; the key is the
+    # actual lock. Unset means those routes refuse every request.
+    admin_access_key: str | None = None
+
     # extra="ignore": .env can carry values nothing here reads (e.g. the old
     # META_* credentials, kept around on request rather than deleted) without
     # crashing startup — pydantic-settings otherwise rejects any env var that

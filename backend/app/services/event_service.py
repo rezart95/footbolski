@@ -1,3 +1,5 @@
+import hashlib
+import secrets
 import uuid
 from datetime import UTC, datetime
 from decimal import ROUND_CEILING, Decimal
@@ -9,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core import clock
+from app.dependencies import OrganiserCredentials
 from app.models import (
     Event,
     EventStatus,
@@ -66,6 +69,7 @@ async def as_read(session: AsyncSession, event: Event) -> dict:
         "payment_details": event.payment_details,
         "total_cost": event.total_cost,
         "cost_set_at": event.cost_set_at,
+        "organiser_locked": event.creator_token_hash is not None,
     }
 
 
@@ -120,7 +124,8 @@ async def create_event(session: AsyncSession, payload: EventCreate) -> dict:
     venue = await session.get(Venue, payload.venue_id)
     if not venue:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Venue not found")
-    event = Event(**payload.model_dump())
+    creator_token = secrets.token_urlsafe(32)
+    event = Event(**payload.model_dump(), creator_token_hash=_hash_token(creator_token))
     session.add(event)
     try:
         await session.commit()
@@ -128,7 +133,34 @@ async def create_event(session: AsyncSession, payload: EventCreate) -> dict:
         await session.rollback()
         raise HTTPException(status.HTTP_409_CONFLICT, "You already have an event on that date") from exc
     event.venue = venue
-    return await as_read(session, event)
+    return {**await as_read(session, event), "creator_token": creator_token}
+
+
+def _hash_token(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def assert_organiser(event: Event, creator_name: str, creds: OrganiserCredentials, action: str) -> None:
+    """Refuse unless the caller runs this match.
+
+    Accepted proof, in order: the admin key (an admin can step in for an
+    organiser who changed phones), or the match's organiser token. Matches
+    created before tokens existed have no hash and fall back to the organiser's
+    name, the old rule, until they are over.
+    """
+    if creds.is_admin:
+        return
+    if event.creator_token_hash is not None:
+        if creds.event_token and secrets.compare_digest(
+            _hash_token(creds.event_token), event.creator_token_hash
+        ):
+            return
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            f"Only the organiser can {action}, from the phone they created the match on.",
+        )
+    if not is_creator(event, creator_name):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, f"Only the event creator can {action}")
 
 
 def is_creator(event: Event, name: str) -> bool:
@@ -161,7 +193,11 @@ async def _payment_requests_sent(session: AsyncSession, event_id: uuid.UUID) -> 
 
 
 async def set_total_cost(
-    session: AsyncSession, event_id: uuid.UUID, creator_name: str, total_cost: Decimal
+    session: AsyncSession,
+    event_id: uuid.UUID,
+    creator_name: str,
+    total_cost: Decimal,
+    creds: OrganiserCredentials,
 ) -> dict:
     """Record what the pitch actually cost and derive the per-person price.
 
@@ -171,8 +207,7 @@ async def set_total_cost(
     WhatsApp payment request is scheduled from `cost_set_at`.
     """
     event = await get_event(session, event_id)
-    if not is_creator(event, creator_name):
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the event creator can set the amount")
+    assert_organiser(event, creator_name, creds, "set the amount")
 
     current = effective_status(event)
     if current == EventStatus.CANCELLED:
@@ -200,19 +235,21 @@ async def set_total_cost(
     return await as_read(session, event)
 
 
-async def cancel_event(session: AsyncSession, event_id: uuid.UUID, creator_name: str) -> dict:
+async def cancel_event(
+    session: AsyncSession, event_id: uuid.UUID, creator_name: str, creds: OrganiserCredentials
+) -> dict:
     event = await get_event(session, event_id)
-    if event.created_by_name.casefold() != creator_name.casefold():
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the event creator can cancel it")
+    assert_organiser(event, creator_name, creds, "cancel it")
     event.status = EventStatus.CANCELLED
     await session.commit()
     return await as_read(session, event)
 
 
-async def delete_event(session: AsyncSession, event_id: uuid.UUID, creator_name: str) -> None:
+async def delete_event(
+    session: AsyncSession, event_id: uuid.UUID, creator_name: str, creds: OrganiserCredentials
+) -> None:
     event = await get_event(session, event_id)
-    if event.created_by_name.casefold() != creator_name.casefold():
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the event creator can delete it")
+    assert_organiser(event, creator_name, creds, "delete it")
     if event.status != EventStatus.CANCELLED:
         raise HTTPException(status.HTTP_409_CONFLICT, "Only cancelled events can be deleted")
     # Delete children explicitly — no DB-level CASCADE on these FKs

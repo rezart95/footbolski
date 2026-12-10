@@ -37,6 +37,8 @@ class PaymentUpdate(BaseModel):
 
 class GuestProfileUpdate(BaseModel):
     guest_profile: GuestProfile | None = None
+    # Only consulted for matches created before organiser tokens existed.
+    created_by_name: str = Field(default="", max_length=255)
 
 
 class RegistrationRead(BaseModel):

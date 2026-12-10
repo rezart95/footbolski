@@ -50,6 +50,11 @@ class Event(Base):
     # schedules the WhatsApp payment request.
     total_cost: Mapped[float | None] = mapped_column(Numeric(8, 2), nullable=True)
     cost_set_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # SHA-256 of the organiser token handed to the browser that created the
+    # match. Organiser actions must present the token (or the admin key). Null
+    # only on matches created before tokens existed, which fall back to the
+    # organiser-name check (see event_service.assert_organiser).
+    creator_token_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     venue: Mapped["Venue"] = relationship(back_populates="events")

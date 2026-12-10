@@ -37,3 +37,5 @@ class FormationUpdate(BaseModel):
     team_id: uuid.UUID
     formation: str = Field(min_length=3, max_length=10)
     players: list[TeamPlayerPosition]
+    # Only consulted for matches created before organiser tokens existed.
+    created_by_name: str = Field(default="", max_length=255)

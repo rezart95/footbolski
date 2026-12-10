@@ -57,6 +57,13 @@ export interface EventSummary {
   total_cost: number | null;
   /** When the organiser entered `total_cost`; the WhatsApp request follows 12 h later. */
   cost_set_at: string | null;
+  /** Organiser actions need the token from the device that created the match. */
+  organiser_locked: boolean;
+}
+
+/** Returned once, when a match is created: the organiser token for this device. */
+export interface EventCreated extends EventSummary {
+  creator_token: string;
 }
 
 export interface EventPayload {
