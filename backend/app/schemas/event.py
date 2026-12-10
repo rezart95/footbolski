@@ -55,5 +55,17 @@ class EventRead(BaseModel):
     payment_details: str | None = None
     total_cost: float | None = None
     cost_set_at: datetime | None = None
+    # True when organiser actions need this match's organiser token (every match
+    # created since tokens were introduced). Lets the UI tell an organiser on a
+    # different device why their buttons are missing. Never the token itself.
+    organiser_locked: bool = False
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class EventCreated(EventRead):
+    """Returned once, to the browser that created the match. `creator_token`
+    is what that browser sends as `X-Event-Token` for organiser actions; the
+    server keeps only its hash, so it can't be shown again."""
+
+    creator_token: str

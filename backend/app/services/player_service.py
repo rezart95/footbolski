@@ -37,7 +37,9 @@ def _assert_is_editor(requested_by: str) -> None:
         raise HTTPException(status.HTTP_403_FORBIDDEN, f"Only {EDITOR_NAME} can edit player cards")
 
 
-async def _assert_can_create(session: AsyncSession, *, name: str, requested_by: str) -> None:
+async def _assert_can_create(
+    session: AsyncSession, *, name: str, requested_by: str, admin_verified: bool
+) -> None:
     """Who may *create* a card.
 
     The editor can create anyone's card. Anyone else may create exactly one
@@ -46,7 +48,7 @@ async def _assert_can_create(session: AsyncSession, *, name: str, requested_by: 
     `update_player`), so a member sets their starting values once but can't
     keep re-rating themselves.
     """
-    if _matches(requested_by, EDITOR_NAME):
+    if admin_verified and _matches(requested_by, EDITOR_NAME):
         return
     if name.strip().casefold() != requested_by.strip().casefold():
         raise HTTPException(status.HTTP_403_FORBIDDEN, "You can only create your own card")
@@ -109,8 +111,10 @@ async def relink_all_registrations(session: AsyncSession) -> int:
     return total
 
 
-async def create_player(session: AsyncSession, payload: PlayerCreate) -> Player:
-    await _assert_can_create(session, name=payload.name, requested_by=payload.requested_by)
+async def create_player(session: AsyncSession, payload: PlayerCreate, *, admin_verified: bool = False) -> Player:
+    await _assert_can_create(
+        session, name=payload.name, requested_by=payload.requested_by, admin_verified=admin_verified
+    )
     player = Player(**payload.model_dump(exclude={"requested_by"}))
     session.add(player)
     await session.flush()  # get the player.id before backfill
@@ -162,6 +166,7 @@ def to_contact_detail(player: Player) -> PlayerContactDetail:
         name=player.name,
         phone_number=player.phone_number,
         tier=player.tier,
+        notes=player.notes,
     )
 
 
@@ -211,7 +216,7 @@ async def set_player_tier(session: AsyncSession, player_id: uuid.UUID, tier: str
 
 async def set_player_notes(
     session: AsyncSession, player_id: uuid.UUID, notes: str | None, requested_by: str
-) -> Player:
+) -> PlayerContactDetail:
     """Admin-only scouting notes for a player. Separate from `update_player`
     (which is editor-only and rewrites the whole card) so an admin who isn't
     the ratings editor can still keep notes without touching ratings."""
@@ -220,7 +225,7 @@ async def set_player_notes(
     player.notes = notes
     await session.commit()
     await session.refresh(player)
-    return player
+    return to_contact_detail(player)
 
 
 async def delete_player(session: AsyncSession, player_id: uuid.UUID, requested_by: str) -> None:

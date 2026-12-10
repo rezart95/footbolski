@@ -1,13 +1,10 @@
 """Pydantic schemas for player cards.
 
-`phone_number` is absent from every *player-facing* schema — `PlayerRead` is
-returned by the public `GET /api/v1/players`, which has no authentication in
-front of it, so a number must never reach that response. The one deliberate
-exception is `PlayerContactDetail`, reachable only through the session-name-
-gated admin portal (same trust boundary as notes and card deletion) — the
-group has chosen to trust that boundary with the number itself, not just
-whether one exists. `PlayerContactStatus` (no digits) remains for the
-secret-gated `/admin` router used by the scheduler and other server-side callers.
+`PlayerRead` is returned by the public `GET /api/v1/players`, which anyone can
+call, so it carries neither `phone_number` nor the scouting `notes`. Both live
+only in `PlayerContactDetail`, served by admin-key-gated routes.
+`PlayerContactStatus` (no digits) remains for the internal-secret `/admin`
+router used by server-side callers.
 """
 
 import uuid
@@ -19,7 +16,9 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.models.enums import PlayerPosition
 
 
-class PlayerBase(BaseModel):
+class PlayerFields(BaseModel):
+    """The public part of a card."""
+
     name: str = Field(min_length=1, max_length=255)
     photo_url: str | None = None
     skill_rating: int = Field(default=5, ge=1, le=10)
@@ -40,6 +39,11 @@ class PlayerBase(BaseModel):
     aerial: int | None = Field(default=None, ge=1, le=10)
     stamina: int | None = Field(default=None, ge=1, le=10)
     work_rate: int | None = Field(default=None, ge=1, le=10)
+
+
+class PlayerBase(PlayerFields):
+    """What a card is written with: the public fields plus the private notes."""
+
     notes: str | None = Field(default=None, max_length=500)
 
 
@@ -64,9 +68,9 @@ class PlayerPhoneUpdate(BaseModel):
 
 
 class PlayerPhoneUpdateByName(PlayerPhoneUpdate):
-    """Same write, reachable from the admin *portal* (session-name gated)
-    rather than the secret-gated `/admin` router — see `player_service._assert_is_admin`.
-    `requested_by` is re-checked server-side, same as notes and deletion."""
+    """Same write, reachable from the admin portal (admin-key gated) rather
+    than the internal-secret `/admin` router. `requested_by` must also be one of
+    `player_service.ADMIN_NAMES`."""
 
     requested_by: str = Field(min_length=1, max_length=255)
 
@@ -83,15 +87,14 @@ class PlayerContactStatus(BaseModel):
 
 
 class PlayerContactDetail(BaseModel):
-    """Admin-portal view of a player's phone number — unlike `PlayerContactStatus`,
-    this carries the actual digits. Reachable only via the session-name-gated
-    admin portal route, so the admin UI can show what's already on file
-    instead of always rendering a blank field, matching how notes behave."""
+    """Admin-portal view of a player's private data: the phone number digits
+    and the scouting notes. Only ever returned by admin-key-gated routes."""
 
     id: uuid.UUID
     name: str
     phone_number: str | None
     tier: str
+    notes: str | None = None
 
 
 class PlayerTierUpdate(BaseModel):
@@ -118,7 +121,7 @@ class PlayerDelete(BaseModel):
     requested_by: str = Field(min_length=1, max_length=255)
 
 
-class PlayerRead(PlayerBase):
+class PlayerRead(PlayerFields):
     id: uuid.UUID
     created_at: datetime
     updated_at: datetime

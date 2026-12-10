@@ -9,6 +9,7 @@ import {
   listVenues,
   setEventCost
 } from "../services/events.service";
+import { useSessionStore } from "../store/session.store";
 
 export function useVenues() {
   return useQuery({ queryKey: ["venues"], queryFn: listVenues, retry: false });
@@ -30,7 +31,11 @@ export function useCreateEvent() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: createEvent,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["events"] })
+    onSuccess: (created) => {
+      // The server keeps only a hash: this is the one chance to store the token.
+      useSessionStore.getState().setEventToken(created.id, created.creator_token);
+      return queryClient.invalidateQueries({ queryKey: ["events"] });
+    }
   });
 }
 

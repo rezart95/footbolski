@@ -16,7 +16,8 @@ from sqlalchemy.orm import selectinload
 from app.models import ListStatus, PlayerPosition, Registration, Team, TeamPlayer
 from app.schemas.team import FormationUpdate
 from app.services import pitch_layout, team_balance
-from app.services.event_service import get_event
+from app.dependencies import OrganiserCredentials
+from app.services.event_service import assert_organiser, get_event
 
 FALLBACK_SLOT = {"x": 50.0, "y": 50.0, "role": PlayerPosition.MID}
 """Used if a side somehow has more players than its formation has slots."""
@@ -33,13 +34,6 @@ async def get_teams(session: AsyncSession, event_id: uuid.UUID) -> list[Team] | 
     return teams or None
 
 
-def _assert_is_creator(event, creator_name: str) -> None:
-    """Only the organiser may split teams. Matched case-insensitively, and on
-    first name alone, because the session name is free text with no auth."""
-    claimed = creator_name.casefold()
-    stored = event.created_by_name.casefold()
-    if claimed != stored and claimed != stored.split()[0]:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the event creator can split teams")
 
 
 async def _load_confirmed_registrations(
@@ -85,9 +79,11 @@ def _persist_side(
         )
 
 
-async def generate_teams(session: AsyncSession, event_id: uuid.UUID, creator_name: str) -> list[Team]:
+async def generate_teams(
+    session: AsyncSession, event_id: uuid.UUID, creator_name: str, creds: OrganiserCredentials
+) -> list[Team]:
     event = await get_event(session, event_id)
-    _assert_is_creator(event, creator_name)
+    assert_organiser(event, creator_name, creds, "split teams")
     if event.teams_generated:
         raise HTTPException(status.HTTP_409_CONFLICT, "Teams have already been generated")
     await _assert_event_is_full(session, event)
@@ -139,8 +135,10 @@ async def generate_teams(session: AsyncSession, event_id: uuid.UUID, creator_nam
 
 
 async def update_formation(
-    session: AsyncSession, event_id: uuid.UUID, payload: FormationUpdate
+    session: AsyncSession, event_id: uuid.UUID, payload: FormationUpdate, creds: OrganiserCredentials
 ) -> list[Team] | None:
+    """Move players on the pitch. Organiser-only, like the split itself."""
+    assert_organiser(await get_event(session, event_id), payload.created_by_name, creds, "rearrange the teams")
     team = await session.get(Team, payload.team_id)
     if not team or team.event_id != event_id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Team not found")

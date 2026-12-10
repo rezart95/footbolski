@@ -16,9 +16,9 @@ export async function updatePlayer(id: string, payload: PlayerPayload, requested
   return data;
 }
 
-/** Admin-only. `requestedBy` is the session name, re-checked server-side. */
+/** Admin-only: needs the admin key (sent by the axios interceptor) and an admin name. */
 export async function updatePlayerNotes(id: string, notes: string | null, requestedBy: string) {
-  const { data } = await api.patch<Player>(`/players/${id}/notes`, { notes, requested_by: requestedBy });
+  const { data } = await api.patch<PlayerContactDetail>(`/players/${id}/notes`, { notes, requested_by: requestedBy });
   return data;
 }
 
@@ -27,7 +27,7 @@ export async function deletePlayer(id: string, requestedBy: string) {
   await api.delete(`/players/${id}`, { data: { requested_by: requestedBy } });
 }
 
-/** Admin-only. Carries the actual phone numbers — see `PlayerContactDetail`. */
+/** Admin-only. Carries phone numbers and notes — see `PlayerContactDetail`. */
 export async function listPlayerContactDetail(requestedBy: string) {
   const { data } = await api.get<PlayerContactDetail[]>("/players/admin/contact", {
     params: { requested_by: requestedBy }

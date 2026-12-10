@@ -1,5 +1,5 @@
 import { api } from "../lib/axios";
-import type { EventPayload, EventSummary, Venue } from "../types/event.types";
+import type { EventCreated, EventPayload, EventSummary, Venue } from "../types/event.types";
 
 export async function listVenues() {
   const { data } = await api.get<Venue[]>("/venues");
@@ -22,7 +22,7 @@ export async function getEvent(id: string) {
 }
 
 export async function createEvent(payload: EventPayload) {
-  const { data } = await api.post<EventSummary>("/events", payload);
+  const { data } = await api.post<EventCreated>("/events", payload);
   return data;
 }
 

@@ -14,21 +14,20 @@ export function usePlayers() {
   return useQuery({ queryKey: ["players"], queryFn: listPlayers });
 }
 
-/** Admin-portal only: every player's phone number, digits included — the
- * one place in the app this is shown, so the field can be pre-filled like
- * notes rather than always rendering blank. Disabled without a session name
- * since the backend re-checks it against `player_service.ADMIN_NAMES` anyway. */
-export function usePlayerContactDetail(requestedBy: string) {
+/** Admin-portal only: every player's phone number and scouting notes. Needs
+ * the admin key on this device, so it stays disabled until one is entered; the
+ * key is part of the query key so a new key refetches. */
+export function usePlayerContactDetail(requestedBy: string, adminKey: string) {
   return useQuery({
-    queryKey: ["players", "contact-detail", requestedBy],
+    queryKey: ["players", "contact-detail", requestedBy, adminKey],
     queryFn: () => listPlayerContactDetail(requestedBy),
-    enabled: requestedBy.trim().length > 0
+    enabled: requestedBy.trim().length > 0 && adminKey.length > 0,
+    retry: false
   });
 }
 
 /** Admin-portal mutations: edit scouting notes, set a phone number, and
- * delete cards. All three are re-authorised server-side against
- * `player_service.ADMIN_NAMES`. */
+ * delete cards. The server requires the admin key and an admin name. */
 export function useAdminPlayerActions() {
   const queryClient = useQueryClient();
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ["players"] });

@@ -1,6 +1,8 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import axios from "axios";
 import { Navigate } from "react-router-dom";
 import { AdminPlayerRow } from "../components/features/admin/AdminPlayerRow";
+import { AdminUnlock } from "../components/features/admin/AdminUnlock";
 import { Button } from "../components/ui/Button";
 import { Input } from "../components/ui/Field";
 import { Modal } from "../components/ui/Modal";
@@ -11,19 +13,33 @@ import { useAdminPlayerActions, usePlayerContactDetail, usePlayers } from "../ho
 import { useSession } from "../hooks/useSession";
 import { errorMessage } from "../lib/errors";
 import { isAdminSession } from "../lib/roles";
-import type { Player } from "../types/player.types";
+import type { Player, PlayerContactDetail } from "../types/player.types";
+
+function isKeyRejection(error: unknown) {
+  return axios.isAxiosError(error) && (error.response?.status === 401 || error.response?.status === 403);
+}
 
 export function AdminPage() {
-  const { sessionName } = useSession();
+  const { sessionName, adminKey, setAdminKey } = useSession();
   const { data: players = [], isLoading } = usePlayers();
-  const { data: contactDetail = [] } = usePlayerContactDetail(sessionName);
+  const contactQuery = usePlayerContactDetail(sessionName, adminKey);
+  const contactDetail = contactQuery.data ?? [];
+  const [keyRejected, setKeyRejected] = useState(false);
   const actions = useAdminPlayerActions();
   const [query, setQuery] = useState("");
   const [toDelete, setToDelete] = useState<Player | null>(null);
 
-  const phoneById = useMemo(() => {
-    const map = new Map<string, string | null>();
-    for (const detail of contactDetail) map.set(detail.id, detail.phone_number);
+  // A key the server refuses is dropped, so the unlock form comes back.
+  useEffect(() => {
+    if (adminKey && isKeyRejection(contactQuery.error)) {
+      setKeyRejected(true);
+      setAdminKey("");
+    }
+  }, [adminKey, contactQuery.error, setAdminKey]);
+
+  const detailById = useMemo(() => {
+    const map = new Map<string, PlayerContactDetail>();
+    for (const detail of contactDetail) map.set(detail.id, detail);
     return map;
   }, [contactDetail]);
 
@@ -38,6 +54,21 @@ export function AdminPage() {
   // the page from rendering for non-admins.
   if (sessionName && !isAdminSession(sessionName)) {
     return <Navigate replace to="/" />;
+  }
+
+  if (!adminKey) {
+    return (
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
+        <PageHeader title="Squad admin" />
+        <AdminUnlock
+          rejected={keyRejected}
+          onUnlock={(key) => {
+            setKeyRejected(false);
+            setAdminKey(key);
+          }}
+        />
+      </div>
+    );
   }
 
   const confirmDelete = () => {
@@ -84,7 +115,8 @@ export function AdminPage() {
             player={player}
             savingNotes={actions.setNotes.isPending && actions.setNotes.variables?.id === player.id}
             onSaveNotes={(notes) => actions.setNotes.mutate({ id: player.id, notes, requestedBy: sessionName })}
-            phoneNumber={phoneById.get(player.id)}
+            notes={contactQuery.isSuccess ? (detailById.get(player.id)?.notes ?? null) : undefined}
+            phoneNumber={contactQuery.isSuccess ? (detailById.get(player.id)?.phone_number ?? null) : undefined}
             savingPhone={actions.setPhone.isPending && actions.setPhone.variables?.id === player.id}
             onSavePhone={(phoneNumber) => actions.setPhone.mutate({ id: player.id, phoneNumber, requestedBy: sessionName })}
             onDelete={() => setToDelete(player)}

@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.config import get_settings
+from app.dependencies import OrganiserCredentials
 from app.models import Event, Registration, ReminderChannel, ReminderKind
 from app.schemas.reminder import ReminderResult
 from app.services import event_service, localised_dates, message_delivery, message_log, message_templates
@@ -79,12 +80,6 @@ def _raise_for(outcome: DeliveryOutcome) -> None:
     raise HTTPException(code, message)
 
 
-def _assert_is_creator(event: Event, creator_name: str) -> None:
-    """Only the organiser may send payment reminders: they are the one who owes
-    the venue, so they decide when to chase people. The rule (case-insensitive,
-    first name allowed) is shared with the other organiser actions."""
-    if not event_service.is_creator(event, creator_name):
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the event creator can send reminders")
 
 
 async def send_reminder(
@@ -94,10 +89,13 @@ async def send_reminder(
     registration_id: uuid.UUID,
     channel: ReminderChannel,
     created_by_name: str,
+    creds: OrganiserCredentials,
 ) -> ReminderResult:
-    """Send a payment reminder on the organiser's instruction."""
+    """Send a payment reminder on the organiser's instruction. Only the
+    organiser may: they are the one who owes the venue, so they decide when to
+    chase people."""
     registration = await _load_registration(session, event_id, registration_id)
-    _assert_is_creator(registration.event, created_by_name)
+    event_service.assert_organiser(registration.event, created_by_name, creds, "send reminders")
 
     if registration.has_paid:
         raise HTTPException(status.HTTP_409_CONFLICT, "This player has already paid.")
