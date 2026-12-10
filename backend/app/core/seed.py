@@ -6,6 +6,9 @@ which roughly 330 were literal dictionaries. Keeping it as JSON lets the two
 concerns be edited independently and keeps this module readable.
 
 Both functions are safe to run on every startup.
+
+The seed players are fictional demo cards for a fresh database. The real
+squad's cards live only in the database, never in the repo.
 """
 
 import json
