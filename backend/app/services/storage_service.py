@@ -32,7 +32,7 @@ def detect_image(data: bytes) -> tuple[str, str] | None:
 async def upload_player_photo(file: UploadFile, player_id: uuid.UUID | None = None) -> str:
     contents = await file.read(MAX_PHOTO_BYTES + 1)
     if len(contents) > MAX_PHOTO_BYTES:
-        raise HTTPException(status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, "Photos can be at most 10 MB.")
+        raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "Photos can be at most 10 MB.")
     detected = detect_image(contents)
     if detected is None:
         raise HTTPException(
