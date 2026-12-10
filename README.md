@@ -17,23 +17,6 @@
 
 <br />
 
-<table align="center">
-  <tr>
-    <td align="center" width="33%"><img src="docs/screenshots/landing.png" alt="The landing page: a split red and blue ball above the headline 'Fourteen in. Everyone paid. Fair teams.'" width="250" /></td>
-    <td align="center" width="33%"><img src="docs/screenshots/match.png" alt="A match: the date, venue, a banner saying the player is in as number 4, and the list of players with paid markers" width="250" /></td>
-    <td align="center" width="33%"><img src="docs/screenshots/teams.png" alt="The two sides after the split, Team A in red and Team B in blue, each with seven named players and positions" width="250" /></td>
-  </tr>
-  <tr>
-    <td align="center"><sub>The front door</sub></td>
-    <td align="center"><sub>One match, answered first</sub></td>
-    <td align="center"><sub>The split sides</sub></td>
-  </tr>
-</table>
-
-<p align="center"><sub>Screenshots use invented players and a throwaway database.</sub></p>
-
-<br />
-
 ## What it is
 
 Footbolski replaces the WhatsApp poll, the chain of "I'm in" messages and the spreadsheet that a recurring amateur football game usually runs on. I built it for the group I play with in Kraków, about twenty people, and it has been in weekly use since May 2026.
