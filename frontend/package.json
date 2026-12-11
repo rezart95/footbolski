@@ -1,6 +1,6 @@
 {
-  "name": "pitchup-frontend",
-  "version": "0.1.0",
+  "name": "footbolski-frontend",
+  "version": "1.22.1",
   "private": true,
   "type": "module",
   "scripts": {

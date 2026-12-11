@@ -44,7 +44,7 @@ This project has no test suite. There are no test files or test directories.
 
 ### Frontend (`frontend/src/`)
 - **React 18 + TypeScript + Vite + Tailwind CSS** PWA with service worker (`sw.ts`)
-- **Routing**: React Router v6 — routes defined in `main.tsx`
+- **Routing**: React Router v7 (library mode, `BrowserRouter`) — routes defined in `main.tsx`
   - `/` → HomePage (next upcoming event), `/events` → list, `/events/:id` → detail, `/pitch` → formation editor, `/players` → player cards
 - **Server state**: TanStack Query with 15s polling (`refetchInterval`) — no WebSockets
 - **Client state**: Zustand for session name only (`store/session.store.ts`)
@@ -101,6 +101,15 @@ This project has no test suite. There are no test files or test directories.
 Frontend uses `VITE_API_BASE_URL` (set in `.env.local`, not committed).
 
 Backend reads all config from `backend/.env`. Key variables: `DATABASE_URL`, `CLAUDE_API_KEY`, `VAPID_PUBLIC_KEY`/`VAPID_PRIVATE_KEY`, `TWILIO_*`, `MINIO_*` (a bucket-scoped MinIO user, never root), `CORS_ORIGINS`, `ADMIN_ACCESS_KEY`, `INTERNAL_API_SECRET`, `ENVIRONMENT` (`production` disables `/docs` and `/openapi.json`), and **`APP_PUBLIC_URL`** (must be `https://footbolski.org` in prod — it's the base URL embedded in push-notification click links; if unset it defaults to `http://localhost:5174`, which breaks notification taps on phones). Full list in `backend/app/core/config.py`.
+
+## Versioning and releases
+
+Semantic versioning, history in `CHANGELOG.md` (Keep a Changelog format). A minor version for each feature that reaches the group, a patch for fixes and maintenance. Versions before 1.22.1 were reconstructed from git history.
+
+To release `X.Y.Z`:
+1. Bump `version` in `backend/pyproject.toml` (then `uv lock` in `backend/`) and run `npm version X.Y.Z --no-git-tag-version` in `frontend/`. The backend reads its version from `pyproject.toml` (`app/core/version.py`) and reports it at `GET /api/v1/health` and in the README version line.
+2. Add the `## [X.Y.Z] - YYYY-MM-DD` section and its compare link to `CHANGELOG.md`, and update the README's version line.
+3. After the release commit is on `main`: `git tag -a vX.Y.Z -m "Footbolski X.Y.Z"`, `git push origin vX.Y.Z`, then `gh release create vX.Y.Z --title "X.Y.Z" --notes "<that changelog section>"`.
 
 ## Deployment
 

@@ -5,8 +5,21 @@
   Sign-ups with a waitlist, payments on the list, and teams split by an AI agent.
 </p>
 
+<table>
+  <tr>
+    <td align="center" width="33%"><img src="docs/screenshots/mobile-match.png" alt="A finished match on Thursday 29 October at Parkowa Sport: the 'Full time. You played' strip and the list of fourteen players, every one marked paid" width="260"></td>
+    <td align="center" width="33%"><img src="docs/screenshots/mobile-teams.png" alt="The same match split into Team A in red and Team B in blue, seven named players each with their positions" width="260"></td>
+    <td align="center" width="33%"><img src="docs/screenshots/mobile-pitch.png" alt="Both sides on the pitch in a 2-3-1 formation, red tokens in one half and blue in the other" width="260"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub><b>The match</b>: who played, who paid</sub></td>
+    <td align="center"><sub><b>The split</b>: two balanced sides</sub></td>
+    <td align="center"><sub><b>The pitch</b>: the line-up</sub></td>
+  </tr>
+</table>
+
 <p align="center">
-  <a href="https://github.com/user-attachments/assets/6f5f9d99-40d6-4831-8edd-f702bd5f726d">Walkthrough video</a>
+  <a href="https://footbolski.org"><b>Open the live app</b></a>
   &nbsp;&middot;&nbsp;
   <a href="#the-ai-agent">The AI agent</a>
   &nbsp;&middot;&nbsp;
@@ -15,7 +28,9 @@
   <a href="#running-it-locally">Run it locally</a>
 </p>
 
-<br />
+<p align="center"><sub>Version 1.22.1 &middot; <a href="CHANGELOG.md">Changelog</a> &middot; Screenshots from a real match on 29 October 2026</sub></p>
+
+---
 
 ## What it is
 
@@ -59,7 +74,7 @@ flowchart LR
 - **Solve.** A pure-Python solver searches every way to split the squad (3,432 for 14 players, exact up to 22) and returns the lowest-cost assignment. It runs in milliseconds and cannot contradict itself.
 - **Explain.** Claude is shown the finished split and asked to describe it. Because the split is input rather than output, the explanation cannot describe a split that was not produced.
 
-The solver and the model contract are plain functions over plain data with no API calls, so the balancing rules can be tested directly. Phone numbers and the internal player tier never reach a client response.
+The solver and the model contract are plain functions over plain data with no API calls, so the balancing rules can be tested directly. Phone numbers, scouting notes and the internal player tier never reach a public response.
 
 ## Architecture
 
@@ -79,7 +94,7 @@ Everything runs on a single self-hosted machine, managed by [Coolify](https://co
 
 ## Engineering notes
 
-- **Identity without accounts.** A player types their name once. It is matched to a player card, and every privileged action (cancelling, splitting teams, entering the bill, sending reminders) is checked on the server against the match's organiser. The interface only decides what to show. The server is the boundary.
+- **Identity without accounts, secrets where it matters.** A player types their name once, and it is matched to their player card. A typed name proves nothing, so nothing sensitive trusts it. Each match hands the phone that created it an organiser token, stored only as a hash, and cancelling, pricing, splitting teams and sending reminders require it. Admin work (phone numbers, scouting notes, editing cards) requires an admin key entered once per device. Both checks run on the server and fail closed. The interface only decides what to show.
 - **A scheduler that is safe to run twice.** Invites, payment requests and reminders come from an external tick, not an in-process timer, because the host machine reboots. Every send is guarded by a durable record, so catching up after downtime sends nothing twice. Scheduled messages are never sent outside 08:00 to 22:00 local, each player has a per-match message budget, and a heartbeat makes a dead scheduler visible.
 - **Time handled in one place.** Matches are stored as Warsaw wall-clock time and every comparison goes through a single module that applies the offset, so daylight-saving changes do not shift a 19:30 kickoff.
 - **Privacy by structure.** The Man of the Match ballot is secret in the schema, not by convention: one vote per voter and no self-votes are database constraints, and no response type exposes who voted for whom.
@@ -90,12 +105,12 @@ Everything runs on a single self-hosted machine, managed by [Coolify](https://co
 
 | Layer | Technology |
 |---|---|
-| Frontend | React 18, TypeScript, Vite, Tailwind CSS, TanStack Query, Zustand, dnd-kit, installable PWA with a service worker |
+| Frontend | React 18, TypeScript, Vite 7, React Router 7, Tailwind CSS, TanStack Query, Zustand, dnd-kit, installable PWA with a service worker |
 | Backend | FastAPI, async SQLAlchemy 2, asyncpg, Alembic, Pydantic |
 | AI | Anthropic Claude (`claude-sonnet-4-6`), LangGraph, a deterministic Python solver |
 | Messaging | WhatsApp template messages through Twilio |
 | Data | PostgreSQL, MinIO for photos |
-| Delivery | Docker, Coolify, nginx, Cloudflare |
+| Delivery | Docker, Coolify, nginx, Cloudflare, gitleaks secret scanning in GitHub Actions |
 
 ## Repository layout
 
@@ -139,6 +154,8 @@ The app is then at `http://localhost:5174`. The backend reads its settings from 
 ## Status
 
 Footbolski is built for one group today. Roles are a short list of named people, there is no sign-up flow, and one WhatsApp group is wired in. How it becomes something other groups can adopt is an open design question, recorded in [PRODUCT.md](PRODUCT.md). There is no automated test suite yet. The balancing logic was written as pure functions so that it can have one.
+
+Releases follow semantic versioning. Each one is a git tag with a GitHub release, and the history back to the first release in May 2026 is in [CHANGELOG.md](CHANGELOG.md). The running version is reported by `GET /api/v1/health`.
 
 ## Author
 

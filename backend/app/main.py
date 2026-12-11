@@ -8,6 +8,7 @@ from app.api.v1.router import api_router
 from app.core.config import get_settings
 from app.core.database import Base, SessionLocal, engine
 from app.core.seed import seed_players, seed_venues
+from app.core.version import APP_VERSION
 
 
 @asynccontextmanager
@@ -27,7 +28,8 @@ settings = get_settings()
 # local development only.
 _docs_enabled = settings.environment != "production"
 app = FastAPI(
-    title="Pitchup API",
+    title="Footbolski API",
+    version=APP_VERSION,
     lifespan=lifespan,
     docs_url="/docs" if _docs_enabled else None,
     redoc_url="/redoc" if _docs_enabled else None,
