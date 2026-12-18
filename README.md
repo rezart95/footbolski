@@ -28,7 +28,7 @@
   <a href="#running-it-locally">Run it locally</a>
 </p>
 
-<p align="center"><sub>Version 1.22.1 &middot; <a href="CHANGELOG.md">Changelog</a> &middot; Screenshots from a real match on 29 October 2026</sub></p>
+<p align="center"><sub>Version 1.22.2 &middot; <a href="CHANGELOG.md">Changelog</a> &middot; Screenshots from a real match on 29 October 2026</sub></p>
 
 ---
 
@@ -153,7 +153,7 @@ The app is then at `http://localhost:5174`. The backend reads its settings from 
 
 ## Status
 
-Footbolski is built for one group today. Roles are a short list of named people, there is no sign-up flow, and one WhatsApp group is wired in. How it becomes something other groups can adopt is an open design question, recorded in [PRODUCT.md](PRODUCT.md). There is no automated test suite yet. The balancing logic was written as pure functions so that it can have one.
+Footbolski is built for one group today. Roles are a short list of named people, there is no sign-up flow, and one WhatsApp group is wired in. How it becomes something other groups can adopt is an open design question, recorded in [PRODUCT.md](PRODUCT.md). The backend has a small test suite (`cd backend && uv run pytest`) covering the money split, the team solver, organiser access, uploads and the join rules. The frontend has none yet.
 
 Releases follow semantic versioning. Each one is a git tag with a GitHub release, and the history back to the first release in May 2026 is in [CHANGELOG.md](CHANGELOG.md). The running version is reported by `GET /api/v1/health`.
 

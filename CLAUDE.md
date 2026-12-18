@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Footbolski is a mobile-first PWA for a private recreational football group (~20 people). It handles event scheduling, player registration with waitlist, payment tracking, AI-powered team splitting (Claude API), drag-and-drop formation editing, and push/SMS reminders. No user accounts: identity is a name stored in localStorage, with secrets guarding admin and organiser actions (see Key Patterns).
+Footbolski is a mobile-first PWA for a private recreational football group (~20 people). It handles event scheduling, player registration with waitlist, payment tracking, AI-assisted team splitting (Claude judges players, a solver builds the teams), drag-and-drop formation editing, and WhatsApp invites, payment requests and Man of the Match ballots. No user accounts: identity is a name stored in localStorage, with secrets guarding admin and organiser actions (see Key Patterns).
 
 Deployed on a self-hosted homeserver (a laptop) via Coolify. All infrastructure is Coolify-managed — no local database or services run on the development machine.
 
@@ -37,27 +37,25 @@ docker exec -e PGPASSWORD=footbolski footbolski-db-local sh -c "pg_restore --no-
 
 With the local copy you can test migrations instantly: `uv run alembic upgrade head`. New migrations: `uv run alembic revision --autogenerate -m "..."`. On **deploy**, Coolify still runs `alembic upgrade head && uvicorn app.main:app ...` (backend `Dockerfile` `CMD`) against the real DB — so migrations reach prod only via deploy, not from local. A read-only **Postgres MCP** (`postgres-mcp`, restricted mode) is also configured in `.mcp.json` for querying the DB from Claude Code.
 
-### No tests
-This project has no test suite. There are no test files or test directories.
-
 ## Architecture
 
 ### Frontend (`frontend/src/`)
-- **React 18 + TypeScript + Vite + Tailwind CSS** PWA with service worker (`sw.ts`)
-- **Routing**: React Router v7 (library mode, `BrowserRouter`) — routes defined in `main.tsx`
-  - `/` → HomePage (next upcoming event), `/events` → list, `/events/:id` → detail, `/pitch` → formation editor, `/players` → player cards
-- **Server state**: TanStack Query with 15s polling (`refetchInterval`) — no WebSockets
-- **Client state**: Zustand for session name only (`store/session.store.ts`)
-- **HTTP**: All API calls go through the shared Axios instance in `lib/axios.ts` (base URL from `VITE_API_BASE_URL` env var, defaults to `http://localhost:8000/api/v1`)
-- **Services layer**: `services/*.service.ts` wrap Axios calls; hooks in `hooks/` wrap services with TanStack Query
-- **UI components**: `components/ui/` for primitives (Button, Modal, Field, etc.), `components/features/` for domain components, `components/layout/` for AppShell/TopBar/BottomNav
-- **Design**: Dark pitch theme — base colors `#0A1A0F`/`#111D14`, accent `#3DDB6A`. Custom color scale under `pitch-*` in Tailwind config. Fonts: Space Grotesk (headings), Inter (body). Layout respects iOS safe-area insets (`env(safe-area-inset-*)`) for standalone mode
-- **PWA install**: Icons in `public/icons/` (regular + maskable + apple-touch-icon), manifest in `vite.config.ts` (the linked one) and `public/manifest.json`. `components/features/pwa/InstallBanner.tsx` (hook `usePwaInstall`) shows a **non-dismissible** install banner until the app is installed — native prompt on Android/Chrome, Share→Add-to-Home-Screen instructions on iOS. After install (standalone), `NotificationPrompt.tsx` (hook `usePushOptIn`) asks the user to enable push. The service worker (`sw.ts`) also does app-shell fallback for offline navigations and network-first caching for `/api/` GETs; `components/layout/OfflineIndicator.tsx` shows an offline pill. The SW is enabled in dev via `devOptions` so install/push can be tested locally
-- **Maps**: `lib/maps.ts` `mapsUrl()` builds an address link that opens Apple Maps on iOS and Google Maps elsewhere. Venue names/addresses on event cards and detail pages are tappable maps links
+- **React 18 + TypeScript + Vite + Tailwind CSS** PWA with a service worker (`sw.ts`)
+- **Routing**: React Router v7 (library mode, `BrowserRouter`), routes in `main.tsx`
+  - Public, bare layout (opened from WhatsApp links): `/invite/:token`, `/motm/:token`, and `/` as the landing page for browsers with no session name
+  - In the app shell: `/` HomePage (next match), `/events`, `/events/:id` (the match sheet: list, payments, teams, pitch), `/you`, `/players`, `/admin`, `/terms`
+- **Server state**: TanStack Query with 15s polling (`refetchInterval`), no WebSockets
+- **Client state**: Zustand (`store/session.store.ts`) holds the session name, the WhatsApp-group flag, the admin key and the per-event organiser tokens, all mirrored in localStorage
+- **HTTP**: every call goes through the Axios instance in `lib/axios.ts` (base URL from `VITE_API_BASE_URL`, default `http://localhost:8000/api/v1`). Its interceptor attaches `X-Admin-Key` and the event's `X-Event-Token`
+- **Services layer**: `services/*.service.ts` wrap Axios; hooks in `hooks/` wrap services with TanStack Query
+- **UI components**: `components/ui/` primitives (Button, Modal, Field, Notice...), `components/features/` per domain (events, players, teams, formation, admin, landing...), `components/layout/` AppShell/TopBar/BottomNav
+- **Design**: the "printed match poster" system in `DESIGN.md` (read it before touching UI): paper ground, ink type, red and blue only for Team A and Team B, ochre only for money, flat fields with no gradients, shadows or rounded corners; Anybody (display) and Schibsted Grotesk (body), self-hosted. Product intent is in `PRODUCT.md`. The old dark green pitch theme is gone apart from the frozen MOTM ballot page
+- **PWA install**: icons in `public/icons/`, manifest in `vite.config.ts`. `InstallBanner.tsx` (hook `usePwaInstall`) shows a non-dismissible install banner until the app is installed: the native prompt on Android/Chrome, Share, then Add to Home Screen instructions on iOS. The service worker also does an app-shell fallback for offline navigations and network-first caching for `/api/` GETs, with an offline pill (`OfflineIndicator.tsx`). The SW is enabled in dev via `devOptions`
+- **Maps**: `lib/maps.ts` `mapsUrl()` opens Apple Maps on iOS and Google Maps elsewhere; venue names and addresses are tappable
 
 ### Backend (`backend/app/`)
 - **FastAPI + async SQLAlchemy 2.x + asyncpg + Alembic**
-- **API routes**: `api/v1/router.py` aggregates all route modules — health, venues, players, events, registrations, teams, uploads, push
+- **API routes**: `api/v1/router.py` aggregates all route modules — health, venues, players, events, registrations, teams, uploads, links (invite and ballot tokens), webhooks, admin, internal, consent, stats
 - **Dependency injection**: `SessionDep` (annotated async session) in `dependencies.py`
 - **Service layer**: Business logic in `services/` — route handlers are thin, services do the work
 - **Models**: SQLAlchemy models in `models/`, Pydantic schemas in `schemas/`
@@ -66,20 +64,16 @@ This project has no test suite. There are no test files or test directories.
 - **Seeding**: `core/seed.py` seeds venues and players on startup (idempotent)
 - **Migrations**: Alembic in `backend/alembic/`, sequential numbering (`0001_`, `0002_`, ...)
 
-### AI Team Splitting (`backend/app/agent/`)
-- `agent_router.py`: Calls Claude API directly via the `anthropic` SDK to split players into balanced teams
-- `prompts.py`: System prompt instructing Claude to balance teams by skill, stamina, position, goalkeeper rotation, and physical attributes
-- `tools.py`: Placeholder for future LangGraph tools
-- Called internally by `POST /api/v1/events/:id/teams/generate` — not exposed as a chat interface
-- Falls back to algorithmic snake-draft in `services/team_service.py` if Claude API is unavailable
+### AI team splitting (`backend/app/agent/`)
+- The model never assigns players to teams. `graph.py` is a small LangGraph pipeline: Claude **judges** each player (strict tool schema, validated, retried once, falls back to composite ratings), `services/team_solver.py` **solves** the split (exhaustive search up to 22 players), then Claude **explains** the finished split. `judgments.py` holds the contract and `prompts.py` the two system prompts; `agent_router.py` is the entrypoint (`run_split`)
+- Called by `POST /api/v1/events/:id/teams/generate` (organiser only). The match row is locked for the whole call, so a retry waits and then gets a 409. With no Claude key the endpoint returns 503; if the model's output is unusable the split still runs on the composite ratings
+- `services/team_balance.py` has the composite rating, name-to-registration mapping and the snake-draft used when `team_a`/`team_b` are missing from the result
 
-### Push Notifications & Reminders
-- **Web Push (VAPID)** via `pywebpush` — subscriptions stored in `push_subscriptions` table
-- **SMS** via Twilio — max 2 per player per event, configurable cooldown
-- `services/notification_service.py`: send_push() and send_sms()
-- `services/reminder_service.py`: Reminder logic with cooldown enforcement
-- Frontend service worker (`sw.ts`) handles incoming push events
-- **Opt-in**: `lib/push.ts` `enablePushForUser()` subscribes the browser and binds it to a display name. It's triggered by `NotificationPrompt.tsx`, shown only once the app is installed (standalone). **iOS only allows Web Push for installed PWAs (16.4+)** — a Safari tab cannot receive push. Push also requires HTTPS and `VAPID_*` keys set in the backend env, or `send_push` no-ops
+### Messaging and the scheduler
+- **WhatsApp only** (Web Push and SMS were removed), sent as template messages through Twilio (`twilio_gateway.py`, `message_delivery.py`, `message_templates.py`). Inbound replies and delivery receipts arrive at `POST /api/v1/webhooks/whatsapp`, which checks the Twilio signature and fails closed
+- A Coolify scheduled task calls `POST /internal/run-scheduler` every 15 minutes (internal secret). `scheduler_service.run_tick` runs the jobs in `scheduled_jobs.py`: the invite ladder (`ladder_schedule.py`, days before kickoff, widening audience), payment reminders and post-match payment requests, and the Man of the Match ballot and result (switched off by `MOTM_MESSAGES_ENABLED=false`)
+- Every send is guarded by a durable record (`action_tokens`, `reminders`), nothing goes outside 08:00-22:00 local (`QUIET_HOURS_*`), and each player has a per-match budget (`MAX_MESSAGES_PER_EVENT`). The heartbeat is read at `GET /internal/scheduler-health`
+- Event times are Warsaw wall-clock; all comparisons go through `core/clock.py`
 
 ## Key Patterns
 
@@ -100,7 +94,7 @@ This project has no test suite. There are no test files or test directories.
 
 Frontend uses `VITE_API_BASE_URL` (set in `.env.local`, not committed).
 
-Backend reads all config from `backend/.env`. Key variables: `DATABASE_URL`, `CLAUDE_API_KEY`, `VAPID_PUBLIC_KEY`/`VAPID_PRIVATE_KEY`, `TWILIO_*`, `MINIO_*` (a bucket-scoped MinIO user, never root), `CORS_ORIGINS`, `ADMIN_ACCESS_KEY`, `INTERNAL_API_SECRET`, `ENVIRONMENT` (`production` disables `/docs` and `/openapi.json`), and **`APP_PUBLIC_URL`** (must be `https://footbolski.org` in prod — it's the base URL embedded in push-notification click links; if unset it defaults to `http://localhost:5174`, which breaks notification taps on phones). Full list in `backend/app/core/config.py`.
+Backend reads all config from `backend/.env`. Key variables: `DATABASE_URL`, `CLAUDE_API_KEY`, `TWILIO_*` (account SID, auth token, WhatsApp number, `TWILIO_WEBHOOK_URL`), `MINIO_*` (a bucket-scoped MinIO user, never root), `CORS_ORIGINS`, `ADMIN_ACCESS_KEY`, `INTERNAL_API_SECRET`, `ENVIRONMENT` (`production` disables `/docs` and `/openapi.json`), and **`APP_PUBLIC_URL`** (must be `https://footbolski.org` in prod — it's the base URL in the links inside WhatsApp messages; if unset it defaults to `http://localhost:5174`, which breaks every link on phones). Full list in `backend/app/core/config.py`.
 
 ## Versioning and releases
 
@@ -111,8 +105,12 @@ To release `X.Y.Z`:
 2. Add the `## [X.Y.Z] - YYYY-MM-DD` section and its compare link to `CHANGELOG.md`, and update the README's version line.
 3. After the release commit is on `main`: `git tag -a vX.Y.Z -m "Footbolski X.Y.Z"`, `git push origin vX.Y.Z`, then `gh release create vX.Y.Z --title "X.Y.Z" --notes "<that changelog section>"`.
 
+## Tests
+
+`cd backend && uv run pytest`. The tests cover the money split, the team solver, organiser access, upload detection and the join/leave rules. The database tests need `docker compose up -d db` and use their own `footbolski_test` database (created on first run); without it they are skipped. There are no frontend tests. Add a test with any change to money, access or the list rules.
+
 ## Deployment
 
-Both apps (`frontend/`, `backend/`) deploy from `main` on a self-hosted Coolify instance with the **Dockerfile** build pack: pushing to `main` deploys. The backend `Dockerfile` `CMD` runs `alembic upgrade head && uvicorn app.main:app ...`, so migrations apply automatically on every deploy (and only then: never point local alembic at prod). The frontend `Dockerfile` builds with `node:22-alpine` and serves the static `dist/` via `nginx:1.27-alpine`. Public traffic reaches the homeserver through Cloudflare, which terminates HTTPS. Photos live in MinIO; the public media hostname serves downloads only.
+Both apps (`frontend/`, `backend/`) deploy from `main` on a self-hosted Coolify instance with the **Dockerfile** build pack: deploys are started from Coolify (a push to `main` has not been seen to start one on its own, so trigger both apps after merging). The backend `Dockerfile` `CMD` runs `alembic upgrade head && uvicorn app.main:app ...`, so migrations apply automatically on every deploy (and only then: never point local alembic at prod). The frontend `Dockerfile` builds with `node:22-alpine` and serves the static `dist/` via `nginx:1.27-alpine`. Public traffic reaches the homeserver through Cloudflare, which terminates HTTPS. Photos live in MinIO; the public media hostname serves downloads only.
 
 Infrastructure specifics (Coolify resource IDs, LAN addresses, Cloudflare account, MCP setup) are deliberately **not** in this public file. They live in the gitignored `CLAUDE.local.md`, which Claude Code loads automatically when present.
