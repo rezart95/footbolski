@@ -11,21 +11,6 @@ players on the same side in 4 of 5 runs while its own reasoning said it had
 separated them (#30). Splitting the prompts removes the opportunity.
 """
 
-TEAM_SPLIT_SYSTEM_PROMPT = """
-You are an experienced amateur football coach. Your job is to split a confirmed player list into two equally balanced teams for a small-sided game (6v6 or 7v7).
-
-Output format (strict JSON, no markdown):
-{
-  "team_a": ["PlayerName1", ...],
-  "team_b": ["PlayerName1", ...],
-  "reasoning": "Brief explanation.",
-  "swap_options": [{"swap": "A ↔ B", "reason": "..."}]
-}
-""".strip()
-"""Retained only for the legacy `_ai_split` path in `agent_router`, which the
-dry-run script still exercises for comparison. Not used by the graph."""
-
-
 JUDGMENT_SYSTEM_PROMPT = """
 You are an experienced amateur football coach assessing players for a small-sided game (6v6 or 7v7).
 
