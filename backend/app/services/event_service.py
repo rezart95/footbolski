@@ -49,7 +49,31 @@ def effective_status(event: Event) -> EventStatus:
     return EventStatus.UPCOMING
 
 
-async def as_read(session: AsyncSession, event: Event) -> dict:
+async def _counts_by_event(
+    session: AsyncSession, event_ids: list[uuid.UUID]
+) -> dict[uuid.UUID, dict[ListStatus, int]]:
+    """Confirmed and waitlisted totals for many matches in one query."""
+    rows = await session.execute(
+        select(Registration.event_id, Registration.list_status, func.count())
+        .where(Registration.event_id.in_(event_ids))
+        .group_by(Registration.event_id, Registration.list_status)
+    )
+    counts: dict[uuid.UUID, dict[ListStatus, int]] = {}
+    for event_id, list_status, total in rows:
+        counts.setdefault(event_id, {})[list_status] = total
+    return counts
+
+
+async def as_read(
+    session: AsyncSession, event: Event, counts: dict[ListStatus, int] | None = None
+) -> dict:
+    """The API shape of a match. A list endpoint passes `counts` it already has,
+    so it doesn't run two count queries per match."""
+    if counts is None:
+        counts = {
+            list_status: await _count(session, event.id, list_status)
+            for list_status in (ListStatus.CONFIRMED, ListStatus.WAITLIST)
+        }
     return {
         "id": event.id,
         "venue": event.venue,
@@ -59,8 +83,8 @@ async def as_read(session: AsyncSession, event: Event) -> dict:
         "created_by_name": event.created_by_name,
         "status": effective_status(event),
         "teams_generated": event.teams_generated,
-        "confirmed_count": await _count(session, event.id, ListStatus.CONFIRMED),
-        "waitlist_count": await _count(session, event.id, ListStatus.WAITLIST),
+        "confirmed_count": counts.get(ListStatus.CONFIRMED, 0),
+        "waitlist_count": counts.get(ListStatus.WAITLIST, 0),
         "ai_reasoning": event.ai_reasoning,
         "ai_swap_options": event.ai_swap_options,
         "price_per_person": event.price_per_person,
@@ -88,7 +112,8 @@ async def list_events(
         stmt = stmt.where(Event.status == status_filter)
     stmt = stmt.limit(limit).offset(offset)
     events = (await session.scalars(stmt)).all()
-    return [await as_read(session, event) for event in events]
+    counts = await _counts_by_event(session, [event.id for event in events])
+    return [await as_read(session, event, counts.get(event.id, {})) for event in events]
 
 
 async def upcoming_event(session: AsyncSession) -> dict | None:

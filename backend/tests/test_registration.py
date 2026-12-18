@@ -73,3 +73,17 @@ async def test_the_list_is_closed_after_full_time():
         with pytest.raises(HTTPException) as late_leave:
             await registration_service.unregister(session, event_id, reg_id, "Played")
         assert late_leave.value.status_code == 409
+
+
+async def test_event_list_reports_the_same_counts_as_a_single_event():
+    from app.services import event_service
+
+    event_id = await _make_event(max_players=2, event_date=date(2099, 2, 1))
+    for name in ("One", "Two", "Three"):
+        await _join(event_id, name)  # two confirmed, one waitlisted
+
+    async with SessionLocal() as session:
+        listed = next(e for e in await event_service.list_events(session, limit=100) if e["id"] == event_id)
+        single = await event_service.as_read(session, await event_service.get_event(session, event_id))
+    assert (listed["confirmed_count"], listed["waitlist_count"]) == (2, 1)
+    assert (single["confirmed_count"], single["waitlist_count"]) == (2, 1)
