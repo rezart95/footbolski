@@ -1,15 +1,12 @@
 """Team-split agent entrypoint powered by Claude AI."""
 from __future__ import annotations
 
-import json
-import re
 import uuid
 
 from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
-from app.agent.prompts import TEAM_SPLIT_SYSTEM_PROMPT
 from app.core.config import get_settings
 from app.core.database import SessionLocal
 from app.models import ListStatus, Registration
@@ -51,50 +48,6 @@ def _player_payload(player: Player | None, display_name: str, guest_profile: dic
         "notes": player.notes,
         "_composite_score": round(composite_score(player), 2),
     }
-
-
-# ---------------------------------------------------------------------------
-# Claude-powered split
-# ---------------------------------------------------------------------------
-
-async def _ai_split(payloads: list[dict], api_key: str, model: str) -> dict:
-    """Call Claude to split the player list into two balanced teams."""
-    from anthropic import AsyncAnthropic
-
-    client = AsyncAnthropic(api_key=api_key)
-
-    user_message = (
-        "Here is the confirmed player list for this event. "
-        "Please split them into two balanced teams.\n"
-        "Respond with the JSON object only — no preamble, no markdown tables, no reasoning before the JSON.\n\n"
-        f"```json\n{json.dumps(payloads, indent=2, default=str)}\n```"
-    )
-
-    response = await client.messages.create(
-        model=model,
-        max_tokens=2048,
-        system=TEAM_SPLIT_SYSTEM_PROMPT,
-        messages=[{"role": "user", "content": user_message}],
-    )
-
-    raw = response.content[0].text
-
-    # Strip markdown code fences if Claude wraps the response
-    json_match = re.search(r"```(?:json)?\s*([\s\S]+?)```", raw)
-    if json_match:
-        clean = json_match.group(1).strip()
-    else:
-        # Try to extract bare JSON object from the response
-        obj_match = re.search(r"(\{[\s\S]+\})", raw)
-        clean = obj_match.group(1).strip() if obj_match else raw.strip()
-
-    try:
-        result = json.loads(clean)
-    except json.JSONDecodeError:
-        raise ValueError(f"Claude returned non-JSON response:\n{raw!r}")
-
-    result["_source"] = "claude"
-    return result
 
 
 # ---------------------------------------------------------------------------

@@ -4,6 +4,24 @@ All notable changes to Footbolski are recorded here. The format follows [Keep a 
 
 Versions before 1.22.1 were reconstructed from the commit history when version tracking started, and each tag points at the commit where that release went live.
 
+## [1.22.2] - 2026-12-18
+
+### Fixed
+- Two people tapping join for the last spot at the same moment could both be confirmed, leaving a match over capacity. Joining and leaving now take turns.
+- Joining or leaving after full time is refused. An old invite link used to add someone to a finished match, and the cost split then charged them for a game they did not play.
+- A second tap or a retry on the team split could split the teams twice and pay for Claude twice. It now waits and is told the teams are already done.
+
+### Added
+- The first automated tests: money rounding, the team solver, organiser access, upload detection and the join and leave rules.
+
+### Changed
+- The match list counts players with one query instead of two per match.
+- CLAUDE.md describes the current app (WhatsApp messaging, the poster design, the judge-solve-explain split) instead of the removed push notifications and the old theme.
+
+### Removed
+- The first-generation team split that asked Claude for the teams directly, its prompt and its dry-run script. Production no longer used any of it.
+- An unused dependency, an empty generated file and a notes file.
+
 ## [1.22.1] - 2026-12-11
 
 ### Added
@@ -226,6 +244,7 @@ Versions before 1.22.1 were reconstructed from the commit history when version t
 ### Added
 - First release for the group: matches with a capacity limit and a waitlist that promotes the next player automatically, payment tracking, player cards with photos, a team split by Claude with a fallback draft, and a drag-and-drop pitch.
 
+[1.22.2]: https://github.com/rezart95/footbolski/compare/v1.22.1...v1.22.2
 [1.22.1]: https://github.com/rezart95/footbolski/compare/v1.22.0...v1.22.1
 [1.22.0]: https://github.com/rezart95/footbolski/compare/v1.21.0...v1.22.0
 [1.21.0]: https://github.com/rezart95/footbolski/compare/v1.20.2...v1.21.0

@@ -1,6 +1,6 @@
 [project]
 name = "footbolski-backend"
-version = "1.22.1"
+version = "1.22.2"
 description = "FastAPI backend for Pitchup"
 requires-python = ">=3.12"
 dependencies = [
@@ -25,5 +25,20 @@ dependencies = [
 [tool.uv]
 package = false
 
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+asyncio_mode = "auto"
+# One event loop for the whole run: the app's database engine is created once
+# and its connections can't move between loops.
+asyncio_default_fixture_loop_scope = "session"
+asyncio_default_test_loop_scope = "session"
+
 [tool.ruff]
 line-length = 100
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+]
