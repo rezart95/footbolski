@@ -113,8 +113,13 @@ async def upcoming_event(session: AsyncSession) -> dict | None:
     return await as_read(session, event) if event else None
 
 
-async def get_event(session: AsyncSession, event_id: uuid.UUID) -> Event:
-    event = await session.scalar(select(Event).options(selectinload(Event.venue)).where(Event.id == event_id))
+async def get_event(session: AsyncSession, event_id: uuid.UUID, *, for_update: bool = False) -> Event:
+    """Load an event. `for_update` locks its row until the transaction ends, so
+    two requests that change the same match (joins, leaves) run one after the other."""
+    stmt = select(Event).options(selectinload(Event.venue)).where(Event.id == event_id)
+    if for_update:
+        stmt = stmt.with_for_update(of=Event)
+    event = await session.scalar(stmt)
     if not event:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Event not found")
     return event

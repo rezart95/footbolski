@@ -82,7 +82,10 @@ def _persist_side(
 async def generate_teams(
     session: AsyncSession, event_id: uuid.UUID, creator_name: str, creds: OrganiserCredentials
 ) -> list[Team]:
-    event = await get_event(session, event_id)
+    # The row stays locked until the commit below, so a second tap (or a retry
+    # after a slow answer) waits, then finds the teams done and gets a 409,
+    # instead of splitting twice and paying Claude twice.
+    event = await get_event(session, event_id, for_update=True)
     assert_organiser(event, creator_name, creds, "split teams")
     if event.teams_generated:
         raise HTTPException(status.HTTP_409_CONFLICT, "Teams have already been generated")

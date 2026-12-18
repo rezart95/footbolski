@@ -42,14 +42,26 @@ async def _matching_player(session: AsyncSession, name: str) -> Player | None:
     return player
 
 
-async def register(session: AsyncSession, event_id: uuid.UUID, name: str) -> Registration:
-    event = await get_event(session, event_id)
-    if event.status == EventStatus.CANCELLED:
+def _assert_open(event) -> None:
+    """The list only changes while the match is still to come. After full time it
+    feeds the cost split and the payment requests, so joining or leaving then
+    would charge someone for a game they did not play."""
+    current = event_service.effective_status(event)
+    if current == EventStatus.CANCELLED:
         raise HTTPException(status.HTTP_409_CONFLICT, "Cannot register to a cancelled event")
-    existing = [item for item in await list_registrations(session, event_id) if item.display_name.casefold() == name.casefold()]
-    if existing:
+    if current != EventStatus.UPCOMING:
+        raise HTTPException(status.HTTP_409_CONFLICT, "This match is over, so the list is closed")
+
+
+async def register(session: AsyncSession, event_id: uuid.UUID, name: str) -> Registration:
+    # Lock the match first: without it, two people tapping "join" for the last
+    # spot both count 13 of 14 and both get confirmed.
+    event = await get_event(session, event_id, for_update=True)
+    _assert_open(event)
+    registrations = await list_registrations(session, event_id)
+    if any(item.display_name.casefold() == name.casefold() for item in registrations):
         raise HTTPException(status.HTTP_409_CONFLICT, "This name is already registered")
-    confirmed = sum(1 for item in await list_registrations(session, event_id) if item.list_status == ListStatus.CONFIRMED)
+    confirmed = sum(1 for item in registrations if item.list_status == ListStatus.CONFIRMED)
     list_status = ListStatus.CONFIRMED if confirmed < event.max_players else ListStatus.WAITLIST
     player = await _matching_player(session, name)
     registration = Registration(
@@ -73,6 +85,9 @@ async def _resequence(session: AsyncSession, event_id: uuid.UUID) -> None:
 
 
 async def unregister(session: AsyncSession, event_id: uuid.UUID, registration_id: uuid.UUID, name: str) -> None:
+    event = await get_event(session, event_id, for_update=True)
+    if event_service.effective_status(event) == EventStatus.COMPLETED:
+        raise HTTPException(status.HTTP_409_CONFLICT, "This match is over, so the list is closed")
     registration = await session.get(Registration, registration_id)
     if not registration or registration.event_id != event_id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Registration not found")
